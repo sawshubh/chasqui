@@ -11,5 +11,5 @@ app = FastAPI(
 async def app_health_check():
     return {
         "status": "running",
-        "application": "API Health Monitor",
+        "application": "Webhook Delivery System",
     }
