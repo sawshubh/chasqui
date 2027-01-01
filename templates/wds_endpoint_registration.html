@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+
+{% set active_nav = "endpoints" %}
+
+{% block title %}WDS endpoint registry{% endblock %}
+
+{% block extra_head %}
+  <meta name="description" content="Register an HTTPS endpoint to receive POST deliveries from the webhook delivery system.">
+{% endblock %}
+
+{% block header_actions %}
+  <span class="badge" id="live-badge">Listening</span>
+{% endblock %}
+
+{% block extra_style %}
+    /* ---------- page-specific styles: endpoint table + registration dialog ---------- */
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .page-head h1 {
+      font-family: var(--display);
+      font-size: 1.5rem;
+      margin: 0 0 4px;
+      letter-spacing: -0.01em;
+    }
+    .page-head p { margin: 0; color: var(--fg-dim); font-size: 0.9rem; }
+
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    thead th {
+      text-align: left;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fg-faint);
+      font-weight: 600;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.87rem;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--surface-2); }
+
+    .method {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--ok);
+      background: color-mix(in srgb, var(--ok) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+      padding: 2px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .uri { font-family: var(--mono); font-size: 0.82rem; color: var(--fg); word-break: break-all; min-width: 0; }
+    .event-name { font-weight: 600; }
+    .sub { color: var(--fg-faint); font-size: 0.78rem; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--fg-dim);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+    .none { color: var(--fg-faint); font-style: italic; font-size: 0.8rem; }
+    .row-actions { display: flex; gap: 8px; }
+    .icon-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--fg-dim);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      cursor: pointer;
+      font-family: var(--sans);
+    }
+    .icon-btn:hover { border-color: var(--danger); color: var(--danger); }
+    .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .empty { padding: 48px 20px; text-align: center; color: var(--fg-dim); }
+    .empty p:first-child { font-weight: 600; color: var(--fg); margin-bottom: 4px; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 6, 9, 0.55);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8vh 16px 16px;
+      z-index: 50;
+      overflow-y: auto;
+    }
+    .overlay[hidden] { display: none; }
+
+    .dialog {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 560px;
+      padding: 28px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+    .dialog h2 { font-family: var(--display); font-size: 1.3rem; margin: 0 0 22px; }
+    .field { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: start; margin-bottom: 14px; }
+    .field label { font-size: 0.88rem; color: var(--fg-dim); padding-top: 10px; }
+    .field-hint { grid-column: 2; font-size: 0.74rem; color: var(--fg-faint); margin-top: 4px; }
+    @media (max-width: 480px) {
+      .field { grid-template-columns: 1fr; gap: 6px; }
+      .field label { padding-top: 0; }
+      .field-hint { grid-column: 1; }
+    }
+    input[type=text], input[type=url], select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      font-family: var(--sans);
+    }
+    .uri-input, .code-input { font-family: var(--mono); font-size: 0.84rem; }
+    input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+    input[aria-invalid="true"] { border-color: var(--danger); }
+    .err-msg { grid-column: 2; font-size: 0.76rem; color: var(--danger); margin-top: 4px; display: none; }
+    .err-msg.show { display: block; }
+    @media (max-width: 480px) { .err-msg { grid-column: 1; } }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>WDS endpoint registry</h1>
+      <p>Register an HTTPS endpoint to receive POST deliveries from the webhook delivery system.</p>
+    </div>
+    <button class="btn btn-primary" id="open-dialog" type="button">+ Register endpoint</button>
+  </div>
+
+  <div class="panel">
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Endpoint URI</th>
+            <th>Event</th>
+            <th>Filters</th>
+            <th>Auth</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          {% for ep in endpoints %}
+          <tr>
+            <td><span class="method">{{ ep.method }}</span></td>
+            <td class="uri">{{ ep.uri }}</td>
+            <td>
+              <div class="event-name">{{ ep.event }}</div>
+              <div class="sub">event filter: {{ ep.event_filter | join(", ") if ep.event_filter else "all" }}</div>
+            </td>
+            <td>
+              {% if ep.user_filter %}
+                <div class="pill-row">{% for u in ep.user_filter %}<span class="pill">{{ u }}</span>{% endfor %}</div>
+              {% else %}<span class="none">none</span>{% endif %}
+            </td>
+            <td>
+              {% if ep.auth %}
+                <div class="pill-row">{% for a in ep.auth %}<span class="pill">{{ a }}</span>{% endfor %}</div>
+              {% else %}<span class="none">none</span>{% endif %}
+            </td>
+            <td class="row-actions"><button class="icon-btn" data-remove="{{ loop.index0 }}" data-id="{{ ep.id }}" type="button">Remove</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty-state" {{ "" if not endpoints else "hidden" }}>
+      <p>No endpoints registered yet</p>
+      <p>Register one to start receiving deliveries.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Register a new webhook</h2>
+      <form id="hook-form" novalidate method="post" action="{{ register_url | default('/wds/endpoints') }}">
+        <div class="field">
+          <label for="f-event">Event</label>
+          <div>
+            <select id="f-event" name="event" required>
+              <option value="" disabled selected>Select an event</option>
+              {% for evt in available_events | default(["order.created", "order.updated", "order.cancelled", "inventory.low_stock", "shipment.dispatched", "payment.failed"]) %}
+              <option value="{{ evt }}">{{ evt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-method">HTTP method</label>
+          <select id="f-method" name="method">
+            <option>POST</option>
+            <option>PUT</option>
+            <option>PATCH</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="f-uri">Endpoint URI</label>
+          <div>
+            <input type="url" id="f-uri" name="uri" class="uri-input" placeholder="https://your-service.example.com/webhooks/wds" required>
+            <p class="field-hint">Must be HTTPS. WDS will POST the event payload here.</p>
+            <p class="err-msg" id="err-uri">Enter a valid HTTPS URL.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-event-filter">Event filter</label>
+          <div>
+            <input type="text" id="f-event-filter" name="event_filter" class="code-input" placeholder="[&quot;order.*&quot;]">
+            <p class="field-hint">JSON array of event names or patterns. Leave as [] to receive every event.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-user-filter">User ID filter</label>
+          <div>
+            <input type="text" id="f-user-filter" name="user_filter" class="code-input" placeholder="[&quot;usr_4F2&quot;, &quot;usr_A91&quot;]">
+            <p class="field-hint">JSON array of user IDs to scope deliveries to. Leave as [] for all users.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-auth">Include auth for users</label>
+          <div>
+            <input type="text" id="f-auth" name="auth" class="code-input" placeholder="[]">
+            <p class="field-hint">JSON array of user IDs whose auth token is attached to the payload.</p>
+          </div>
+        </div>
+      </form>
+      <div class="dialog-actions">
+        <button class="btn" id="cancel-dialog" type="button">Cancel</button>
+        <button class="btn btn-primary" id="submit-dialog" type="submit" form="hook-form">&#10003; Register</button>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Rows rendered server-side by Jinja on load (see tbody#rows above).
+  // This script only wires up the dialog, client-side validation, and
+  // optimistic row insertion/removal. Swap the fetch() calls below for
+  // your real WDS API once it exists.
+
+  var rowsEl = document.getElementById("rows");
+  var emptyEl = document.getElementById("empty-state");
+  var overlay = document.getElementById("overlay");
+  var openBtn = document.getElementById("open-dialog");
+  var cancelBtn = document.getElementById("cancel-dialog");
+  var form = document.getElementById("hook-form");
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function renderPills(arr) {
+    if (!arr || !arr.length) return '<span class="none">none</span>';
+    return '<div class="pill-row">' + arr.map(function (v) {
+      return '<span class="pill">' + escapeHtml(v) + '</span>';
+    }).join("") + '</div>';
+  }
+
+  function addRow(ep) {
+    emptyEl.hidden = true;
+    var tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td><span class="method">' + escapeHtml(ep.method) + '</span></td>' +
+      '<td class="uri">' + escapeHtml(ep.uri) + '</td>' +
+      '<td><div class="event-name">' + escapeHtml(ep.event) + '</div>' +
+        '<div class="sub">event filter: ' + (ep.event_filter && ep.event_filter.length ? escapeHtml(ep.event_filter.join(", ")) : "all") + '</div></td>' +
+      '<td>' + renderPills(ep.user_filter) + '</td>' +
+      '<td>' + renderPills(ep.auth) + '</td>' +
+      '<td class="row-actions"><button class="icon-btn" data-remove type="button">Remove</button></td>';
+    rowsEl.insertBefore(tr, rowsEl.firstChild);
+  }
+
+  rowsEl.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-remove]");
+    if (!btn) return;
+    var tr = btn.closest("tr");
+    var eventName = tr.querySelector(".event-name").textContent;
+    var id = btn.getAttribute("data-id");
+
+    // fetch("/wds/endpoints/" + id, { method: "DELETE" }).then(...)
+    tr.remove();
+    if (!rowsEl.children.length) emptyEl.hidden = false;
+    window.showToast("Removed endpoint for " + eventName);
+  });
+
+  function openDialog() {
+    form.reset();
+    document.getElementById("f-event-filter").value = "[]";
+    document.getElementById("f-user-filter").value = "[]";
+    document.getElementById("f-auth").value = "[]";
+    document.getElementById("f-uri").removeAttribute("aria-invalid");
+    document.getElementById("err-uri").classList.remove("show");
+    overlay.hidden = false;
+    document.getElementById("f-event").focus();
+  }
+  function closeDialog() { overlay.hidden = true; }
+
+  openBtn.addEventListener("click", openDialog);
+  cancelBtn.addEventListener("click", closeDialog);
+  overlay.addEventListener("click", function (e) { if (e.target === overlay) closeDialog(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !overlay.hidden) closeDialog();
+  });
+
+  function parseJsonArray(value) {
+    var v = value.trim();
+    if (v === "") return [];
+    try {
+      var parsed = JSON.parse(v);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isHttpsUrl(v) {
+    try { return new URL(v).protocol === "https:"; } catch (e) { return false; }
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+
+    var eventVal = document.getElementById("f-event").value;
+    var methodVal = document.getElementById("f-method").value;
+    var uriVal = document.getElementById("f-uri").value.trim();
+    var uriInput = document.getElementById("f-uri");
+    var errUri = document.getElementById("err-uri");
+
+    var valid = true;
+    if (!eventVal) valid = false;
+    if (!isHttpsUrl(uriVal)) {
+      uriInput.setAttribute("aria-invalid", "true");
+      errUri.classList.add("show");
+      valid = false;
+    } else {
+      uriInput.removeAttribute("aria-invalid");
+      errUri.classList.remove("show");
+    }
+
+    var eventFilter = parseJsonArray(document.getElementById("f-event-filter").value);
+    var userFilter = parseJsonArray(document.getElementById("f-user-filter").value);
+    var auth = parseJsonArray(document.getElementById("f-auth").value);
+    if (eventFilter === null || userFilter === null || auth === null) valid = false;
+
+    if (!valid) return;
+
+    var payload = {
+      method: methodVal,
+      uri: uriVal,
+      event: eventVal,
+      event_filter: eventFilter,
+      user_filter: userFilter,
+      auth: auth
+    };
+
+    // Swap this for your real registration call, e.g.:
+    // fetch(form.action, {
+    //   method: "POST",
+    //   headers: { "Content-Type": "application/json" },
+    //   body: JSON.stringify(payload)
+    // })
+    //   .then(function (r) { if (!r.ok) throw new Error("request failed"); return r.json(); })
+    //   .then(function (saved) { addRow(saved); closeDialog(); window.showToast("Endpoint registered for " + saved.event); })
+    //   .catch(function () { window.showToast("Could not register endpoint"); });
+
+    addRow(payload);
+    closeDialog();
+    window.showToast("Endpoint registered for " + eventVal);
+  });
+})();
+</script>
+{% endblock %}
