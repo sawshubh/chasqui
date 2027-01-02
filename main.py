@@ -36,5 +36,5 @@ def check_db_health(db: Session = Depends(get_db)):
 @app.get("/endpoint/register")
 def endpoint_registration(request):
     return templates.TemplateResponse(
-        request, "wds_endpoint_registration.html", {"ep_reg_obj_list": []}
+        request, "wds_endpoint_registration.html", {"endpoints": []}
     )
